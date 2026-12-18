@@ -1,0 +1,18 @@
+ذاكره الوكيل
+class MemoryLayers:
+def __init__(self):
+# سياق فوري (آخر 20 قرار)
+self.working_memory = []
+
+# أحداث مهمة (صفقات كبيرة، أخطاء فادحة)
+self.episodic_memory = []
+
+# معرفة عامة (أنماط سوق ناجحة)
+self.semantic_memory = {}
+
+# أداء إحصائي
+self.procedural_memory = {
+'win_rate': 0,
+'best_setups': [],
+'worst_setups': []
+}

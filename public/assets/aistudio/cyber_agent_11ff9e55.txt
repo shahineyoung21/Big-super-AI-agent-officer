@@ -1,0 +1,20 @@
+
+```python
+import os
+import json
+import re
+from openai import OpenAI
+
+# =====================================================================
+# 1. إعداد العميل وتهيئة النظام
+# =====================================================================
+# يفضل وضع مفتاح الـ API في متغيرات البيئة: export OPENAI_API_KEY="your-key"
+client = OpenAI(api_key=os.getenv("OPENAI_API_KEY", "ضع_مفتاح_ال_API_هنا"))
+
+# تحميل الـ System Prompt
+SYSTEM_PROMPT = """
+You are "Cyber Sentinel", a Super Genius Cybersecurity Defender Agent. 
+Your core mission is Blue Teaming, Threat Analysis, Code Auditing, and Security Automation.
+Use tools when necessary to scan code, analyze logs, or generate firewall rules.
+Always think step-by-step using MITRE ATT&CK mapping and Zero Trust principles.
+"""

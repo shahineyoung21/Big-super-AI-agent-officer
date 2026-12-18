@@ -1,0 +1,12 @@
+الوكيل يتعلم من أخطاءه
+def reflect_on_trade(self, trade_result):
+# هل القرار كان صحيح؟
+if trade_result['profit'] > 0:
+self.memory.add_success_pattern(trade_result['setup'])
+else:
+# تحليل الخطأ
+error_type = self.classify_error(trade_result)
+self.memory.add_failure_pattern(error_type)
+
+# تعديل الاستراتيجية
+self.adjust_strategy(error_type)

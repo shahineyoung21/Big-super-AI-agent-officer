@@ -1,0 +1,13 @@
+تقدير العواقب
+| القاعدة | التطبيق |
+| --- | --- |
+| **Position Sizing** | Kelly Criterion أو Fixed Fractional |
+| **Stop Loss** | دائماً عند 2x ATR |
+| **Max Daily Loss** | لو خسرت 5% في اليوم، وقف التداول |
+| **Correlation Check** | ممنوع فتح صفقات مترابطة |
+
+
+def calculate_kelly_size(self, win_rate, avg_win, avg_loss):
+kelly_fraction = win_rate - ((1 - win_rate) / (avg_win / avg_loss))
+# استخدم نصف Kelly عشان تقلل المخاطرة
+return kelly_fraction * 0.5

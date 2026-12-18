@@ -1,0 +1,21 @@
+اتخاذ القرار بالتصويت
+def consensus_decision(self, market_data):
+votes = {
+'technical': self.technical_agent.analyze(market_data),
+'sentiment': self.sentiment_agent.analyze(market_data),
+'risk': self.risk_agent.assess(market_data)
+}
+
+# وزن الأصوات
+weights = {'technical': 0.5, 'sentiment': 0.3, 'risk': 0.2}
+
+final_score = sum(
+votes[agent] * weights[agent]
+for agent in votes
+)
+
+if final_score > 0.6:
+return 'شراء قوي'
+elif final_score > 0.3:
+return 'شراء ضعيف'
+# ...

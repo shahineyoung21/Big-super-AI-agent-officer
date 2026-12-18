@@ -1,24 +1,23 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  --color-primary: #0284c7;
-  --color-primary-dark: #0369a1;
-  --color-primary-container: #e0f2fe;
-  --color-secondary-teal: #0d9488;
-  --color-bg-light: #f8fafc;
-  --color-surface-light: #ffffff;
-  --color-on-surface: #0f172a;
-  --color-error-red: #dc2626;
-  --color-success-green: #16a34a;
+  --font-sans: "Tajawal", "Segoe UI", Tahoma, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-cyber-bg: #0a0e1a;
+  --color-cyber-panel: #11162a;
+  --color-cyber-panel-2: #171d38;
+  --color-cyber-line: #272f52;
+  --color-cyber-accent: #19d6c0;
+  --color-cyber-warn: #ffb648;
+  --color-cyber-danger: #ff5a7a;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #f8fafc;
-    color: #0f172a;
+    background-color: #0a0e1a;
+    color: #eef0f9;
   }
 
   .tabular-nums {

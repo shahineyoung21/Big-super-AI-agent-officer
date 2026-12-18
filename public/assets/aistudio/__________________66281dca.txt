@@ -1,0 +1,21 @@
+تعميق التفكير للوكيل
+# مثال مبسط
+def react_loop(self, goal, max_steps=5):
+for step in range(max_steps):
+# 1. فكر
+thought = self.think(f"الهدف: {goal}, الخطوة: {step}")
+
+# 2. اختار أداة
+action = self.choose_action(thought)
+
+# 3. نفذ
+observation = self.execute(action)
+
+# 4. تقييم
+if self.is_goal_achieved(observation):
+return observation
+
+# 5. عدل الخطة
+self.update_plan(thought, action, observation)
+
+return "لم يتم تحقيق الهدف"

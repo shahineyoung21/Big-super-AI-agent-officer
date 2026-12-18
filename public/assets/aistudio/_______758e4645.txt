@@ -1,0 +1,437 @@
+import os
+import json
+import ccxt
+import pandas as pd
+import numpy as np
+import requests
+from datetime import datetime
+from typing import Dict, List, Optional, Tuple
+from dataclasses import dataclass
+import google.generativeai as genai
+
+# ====================== إعدادات النظام ======================
+@dataclass
+class AgentConfig:
+symbol: str = "BTC/USDT"
+timeframe: str = "1h"
+risk_per_trade: float = 0.02  # 2% من المحفظة
+max_daily_loss: float = 0.05  # 5% خسارة يومية قصوى
+min_confidence: int = 6  # أقل درجة ثقة للتنفيذ
+models: List[str] = None
+
+def __post_init__(self):
+if self.models is None:
+self.models = ['gemini-1.5-flash', 'gemini-1.5-pro']
+
+CONFIG = AgentConfig()
+
+# ====================== إدارة الذاكرة المحسّنة ======================
+class MemoryManager:
+"""ذاكرة منظمة بتتبع الأداء الفعلي"""
+
+def __init__(self, memory_file: str = "agent_memory.json"):
+self.memory_file = memory_file
+self.short_term = []  # آخر 20 قرار
+self.long_term = self._load_long_term()
+
+def _load_long_term(self) -> Dict:
+"""تحميل الذاكرة الطويلة من ملف"""
+if os.path.exists(self.memory_file):
+with open(self.memory_file, 'r', encoding='utf-8') as f:
+return json.load(f)
+return {
+"total_signals": 0,
+"successful_signals": 0,
+"failed_signals": 0,
+"avg_confidence": 0,
+"best_performing_setup": None,
+"worst_performing_setup": None,
+"recent_performance": []  # آخر 50 صفقة
+}
+
+def _save_long_term(self):
+"""حفظ الذاكرة الطويلة"""
+with open(self.memory_file, 'w', encoding='utf-8') as f:
+json.dump(self.long_term, f, ensure_ascii=False, indent=2)
+
+def add_signal(self, signal: Dict, outcome: Optional[str] = None):
+"""إضافة إشارة جديدة مع تتبع النتيجة لاحقاً"""
+timestamp = datetime.now().isoformat()
+
+# ذاكرة قصيرة المدى
+self.short_term.append({
+"timestamp": timestamp,
+"signal": signal,
+"outcome": outcome  # "success", "failure", "pending"
+})
+self.short_term = self.short_term[-20:]  # احتفظ بآخر 20 فقط
+
+# ذاكرة طويلة المدى
+self.long_term["total_signals"] += 1
+if outcome == "success":
+self.long_term["successful_signals"] += 1
+elif outcome == "failure":
+self.long_term["failed_signals"] += 1
+
+# تحديث متوسط الثقة
+confidences = [s["signal"].get("confidence", 5) for s in self.short_term]
+self.long_term["avg_confidence"] = np.mean(confidences)
+
+self._save_long_term()
+
+def get_performance_stats(self) -> Dict:
+"""إحصائيات الأداء"""
+total = self.long_term["total_signals"]
+if total == 0:
+return {"win_rate": 0, "total_signals": 0}
+
+win_rate = self.long_term["successful_signals"] / total
+return {
+"win_rate": win_rate,
+"total_signals": total,
+"avg_confidence": self.long_term["avg_confidence"],
+"recent_10": self.long_term["recent_performance"][-10:]
+}
+
+def get_context_for_prompt(self) -> str:
+"""تجهيز سياق الذاكرة للـ prompt"""
+stats = self.get_performance_stats()
+
+context = f"""
+[إحصائيات الأداء]:
+- إجمالي الإشارات: {stats['total_signals']}
+- نسبة النجاح: {stats['win_rate']:.1%}
+- متوسط الثقة: {stats['avg_confidence']:.1f}/10
+
+[آخر القرارات]:
+"""
+for item in self.short_term[-5:]:
+sig = item["signal"]
+outcome = item.get("outcome", "pending")
+context += f"- {sig.get('decision', 'N/A')} @ {sig.get('price', 'N/A')} | الثقة: {sig.get('confidence', 'N/A')} | النتيجة: {outcome}\n"
+
+return context
+
+# ====================== جلب البيانات المحسّن ======================
+class MarketDataFetcher:
+"""جلب بيانات من عدة منصات مع fallback"""
+
+def __init__(self):
+self.exchanges = [
+ccxt.kucoin({'enableRateLimit': True}),
+ccxt.bybit({'enableRateLimit': True}),
+ccxt.kraken({'enableRateLimit': True})
+]
+
+def fetch_ohlcv(self, symbol: str = "BTC/USDT", timeframe: str = "1h", limit: int = 200) -> pd.DataFrame:
+"""جلب بيانات OHLCV مع fallback بين المنصات"""
+for exchange in self.exchanges:
+try:
+print(f"جاري المحاولة من {exchange.id}...")
+
+# تعديل الرمز حسب المنصة
+fetch_symbol = symbol
+if exchange.id == 'kraken' and symbol == "BTC/USDT":
+fetch_symbol = "BTC/USD"
+
+bars = exchange.fetch_ohlcv(fetch_symbol, timeframe, limit=limit)
+
+if bars and len(bars) >= 100:
+df = pd.DataFrame(bars, columns=['timestamp', 'open', 'high', 'low', 'close', 'volume'])
+df['timestamp'] = pd.to_datetime(df['timestamp'], unit='ms')
+print(f"✅ نجح الجلب من {exchange.id}")
+return self._calculate_indicators(df)
+
+except Exception as e:
+print(f"❌ فشل {exchange.id}: {e}")
+continue
+
+raise RuntimeError("فشل الجلب من جميع المنصات")
+
+def _calculate_indicators(self, df: pd.DataFrame) -> pd.DataFrame:
+"""حساب المؤشرات الفنية"""
+# RSI
+delta = df['close'].diff()
+gain = delta.where(delta > 0, 0).rolling(14).mean()
+loss = (-delta.where(delta < 0, 0)).rolling(14).mean()
+rs = gain / loss.replace(0, 1e-9)
+df['RSI'] = 100 - (100 / (1 + rs))
+
+# المتوسطات المتحركة
+df['SMA_20'] = df['close'].rolling(20).mean()
+df['SMA_50'] = df['close'].rolling(50).mean()
+df['EMA_12'] = df['close'].ewm(span=12).mean()
+df['EMA_26'] = df['close'].ewm(span=26).mean()
+
+# MACD
+df['MACD'] = df['EMA_12'] - df['EMA_26']
+df['Signal_Line'] = df['MACD'].ewm(span=9).mean()
+df['MACD_Histogram'] = df['MACD'] - df['Signal_Line']
+
+# Bollinger Bands
+df['BB_Middle'] = df['close'].rolling(20).mean()
+bb_std = df['close'].rolling(20).std()
+df['BB_Upper'] = df['BB_Middle'] + (bb_std * 2)
+df['BB_Lower'] = df['BB_Middle'] - (bb_std * 2)
+
+# ATR (Average True Range)
+high_low = df['high'] - df['low']
+high_close = np.abs(df['high'] - df['close'].shift())
+low_close = np.abs(df['low'] - df['close'].shift())
+ranges = pd.concat([high_low, high_close, low_close], axis=1)
+true_range = ranges.max(axis=1)
+df['ATR'] = true_range.rolling(14).mean()
+
+# Volume indicators
+df['Volume_SMA'] = df['volume'].rolling(20).mean()
+df['Volume_Ratio'] = df['volume'] / df['Volume_SMA']
+
+return df
+
+# ====================== محرك القرار المحسّن ======================
+class DecisionEngine:
+"""محرك قرار مع validation و risk management"""
+
+def __init__(self, memory_manager: MemoryManager):
+self.memory = memory_manager
+
+def validate_signal(self, signal: Dict, market_data: pd.Series) -> Tuple[bool, str]:
+"""التحقق من صحة الإشارة"""
+issues = []
+
+# فحص الثقة
+if signal.get('confidence', 0) < CONFIG.min_confidence:
+issues.append(f"الثقة منخفضة: {signal.get('confidence')}/10")
+
+# فحص RSI للتطرف
+rsi = market_data.get('RSI', 50)
+if signal.get('decision') == 'شراء' and rsi > 75:
+issues.append(f"RSI في منطقة تشبع شرائي: {rsi:.1f}")
+elif signal.get('decision') == 'بيع' and rsi < 25:
+issues.append(f"RSI في منطقة تشبع بيعي: {rsi:.1f}")
+
+# فحص حجم التداول
+volume_ratio = market_data.get('Volume_Ratio', 1)
+if volume_ratio < 0.5:
+issues.append("حجم التداول منخفض — إشارة ضعيفة")
+
+# فحص التذبذب
+atr = market_data.get('ATR', 0)
+price = market_data.get('close', 1)
+if atr / price > 0.05:  # تذبذب أكتر من 5%
+issues.append("تذبذب عالي جداً — خطر مرتفع")
+
+is_valid = len(issues) == 0
+return is_valid, "; ".join(issues) if issues else "الإشارة صالحة"
+
+def calculate_position_size(self, signal: Dict, market_data: pd.Series, portfolio_value: float = 10000) -> Dict:
+"""حساب حجم الصفقة بناءً على إدارة المخاطر"""
+price = market_data['close']
+atr = market_data.get('ATR', price * 0.02)
+
+# وقف الخسارة عند 2x ATR
+stop_distance = 2 * atr
+
+if signal['decision'] == 'شراء':
+stop_loss = price - stop_distance
+take_profit = price + (3 * stop_distance)  # Risk:Reward = 1:3
+elif signal['decision'] == 'بيع':
+stop_loss = price + stop_distance
+take_profit = price - (3 * stop_distance)
+else:
+stop_loss = None
+take_profit = None
+
+# حساب حجم الصفقة
+risk_amount = portfolio_value * CONFIG.risk_per_trade
+position_size = risk_amount / stop_distance if stop_loss else 0
+
+return {
+"position_size": round(position_size, 6),
+"stop_loss": round(stop_loss, 2) if stop_loss else None,
+"take_profit": round(take_profit, 2) if take_profit else None,
+"risk_reward_ratio": 3.0,
+"risk_amount_usd": round(risk_amount, 2)
+}
+
+# ====================== توليد التقرير المحسّن ======================
+class ReportGenerator:
+"""توليد تقرير منظم بـ JSON"""
+
+def __init__(self, api_key: str):
+genai.configure(api_key=api_key)
+self.models = CONFIG.models
+
+def generate(self, prompt: str) -> Dict:
+"""توليد تقرير مع fallback بين الموديلات"""
+for model_name in self.models:
+try:
+print(f"محاولة مع موديل: {model_name}...")
+model = genai.GenerativeModel(model_name)
+
+# إضافة تعليمات JSON
+json_prompt = prompt + """
+
+أجب بصيغة JSON صارمة بالهيكل التالي:
+{
+"decision": "شراء" | "بيع" | "انتظار",
+"confidence": 1-10,
+"reasoning": "السبب المنطقي للقرار",
+"key_levels": {
+"entry": number,
+"stop_loss": number,
+"take_profit": number
+},
+"risk_assessment": "تقييم المخاطر",
+"market_condition": "صاعد" | "هابط" | "جانبي",
+"indicators_summary": {
+"rsi_signal": "تشبع شرائي" | "تشبع بيعي" | "محايد",
+"trend_signal": "صاعد" | "هابط" | "محايد",
+"momentum": "قوي" | "ضعيف" | "محايد"
+}
+}"""
+
+response = model.generate_content(json_prompt)
+text = response.text.strip()
+
+# استخراج JSON من الرد
+if "```json" in text:
+text = text.split("```json")[1].split("```")[0].strip()
+elif "```" in text:
+text = text.split("```")[1].split("```")[0].strip()
+
+result = json.loads(text)
+print(f"✅ نجح مع {model_name}")
+return result
+
+except Exception as e:
+print(f"❌ فشل {model_name}: {e}")
+continue
+
+# fallback: قرار افتراضي آمن
+return {
+"decision": "انتظار",
+"confidence": 3,
+"reasoning": "فشل في توليد تحليل — قرار افتراضي آمن",
+"key_levels": {"entry": None, "stop_loss": None, "take_profit": None},
+"risk_assessment": "غير متاح",
+"market_condition": "غير معروف",
+"indicators_summary": {}
+}
+
+# ====================== النظام الرئيسي ======================
+class SuperAgent:
+"""النظام الرئيسي المحسّن"""
+
+def __init__(self, api_key: str):
+self.memory = MemoryManager()
+self.data_fetcher = MarketDataFetcher()
+self.decision_engine = DecisionEngine(self.memory)
+self.report_generator = ReportGenerator(api_key)
+
+def run(self, symbol: str = "BTC/USDT") -> Dict:
+"""تشغيل دورة تحليل كاملة"""
+print("=" * 50)
+print(f"🤖 Super Agent v2.0 — {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+print("=" * 50)
+
+# 1. جلب البيانات
+print("\n📊 جاري جلب البيانات...")
+df = self.data_fetcher.fetch_ohlcv(symbol, CONFIG.timeframe)
+latest = df.iloc[-1]
+
+# 2. تجهيز السياق
+memory_context = self.memory.get_context_for_prompt()
+
+prompt = f"""
+أنت Super-Agent خبير في التحليل الفني وإدارة مخاطر التداول.
+
+{memory_context}
+
+[البيانات الفنية اللحظية لـ {symbol}]:
+- السعر: {latest['close']:.2f}
+- RSI (14): {latest['RSI']:.2f}
+- SMA 20: {latest['SMA_20']:.2f} | SMA 50: {latest['SMA_50']:.2f}
+- MACD: {latest['MACD']:.2f} | Signal: {latest['Signal_Line']:.2f}
+- Bollinger Bands: {latest['BB_Lower']:.2f} — {latest['BB_Upper']:.2f}
+- ATR: {latest['ATR']:.2f}
+- Volume Ratio: {latest['Volume_Ratio']:.2f}
+
+[تحليلك المطلوب]:
+1. تقييم الوضع الحالي (صاعد/هابط/جانبي)
+2. هل فيه تطرف في المؤشرات؟
+3. القرار النهائي مع السبب المنطقي
+4. مستويات الدخول والخروج
+"""
+
+# 3. توليد التقرير
+print("\n🧠 جاري التحليل...")
+signal = self.report_generator.generate(prompt)
+
+# 4. Validation
+print("\n✅ جاري التحقق من الإشارة...")
+is_valid, validation_msg = self.decision_engine.validate_signal(signal, latest)
+
+# 5. حساب حجم الصفقة
+position = self.decision_engine.calculate_position_size(signal, latest)
+
+# 6. حفظ في الذاكرة
+self.memory.add_signal(signal)
+
+# 7. عرض النتائج
+result = {
+"timestamp": datetime.now().isoformat(),
+"symbol": symbol,
+"price": latest['close'],
+"signal": signal,
+"validation": {
+"is_valid": is_valid,
+"message": validation_msg
+},
+"position": position,
+"indicators": {
+"RSI": round(latest['RSI'], 2),
+"MACD": round(latest['MACD'], 2),
+"ATR": round(latest['ATR'], 2)
+}
+}
+
+self._display_result(result)
+return result
+
+def _display_result(self, result: Dict):
+"""عرض منظم للنتائج"""
+print("\n" + "=" * 50)
+print("📋 تقرير الوكيل الذكي")
+print("=" * 50)
+
+sig = result['signal']
+print(f"\n🎯 القرار: {sig.get('decision', 'N/A')}")
+print(f"💪 الثقة: {sig.get('confidence', 'N/A')}/10")
+print(f"💭 السبب: {sig.get('reasoning', 'N/A')}")
+
+print(f"\n📊 المؤشرات:")
+print(f"   RSI: {result['indicators']['RSI']}")
+print(f"   MACD: {result['indicators']['MACD']}")
+print(f"   ATR: {result['indicators']['ATR']}")
+
+print(f"\n✅ التحقق: {result['validation']['message']}")
+
+if result['position']['stop_loss']:
+print(f"\n💼 إدارة المخاطر:")
+print(f"   حجم الصفقة: {result['position']['position_size']}")
+print(f"   وقف الخسارة: {result['position']['stop_loss']}")
+print(f"   جني الأرباح: {result['position']['take_profit']}")
+print(f"   نسبة المخاطرة/العائد: 1:{result['position']['risk_reward_ratio']}")
+
+# ====================== التشغيل ======================
+if __name__ == "__main__":
+# هنا تحط الـ API key بتاعك
+API_KEY = os.environ.get("GEMINI_API_KEY", "YOUR_API_KEY_HERE")
+
+if API_KEY == "YOUR_API_KEY_HERE":
+print("⚠️  لازم تحط GEMINI_API_KEY")
+print("   احصل عليه من: https://aistudio.google.com/app/apikey")
+else:
+agent = SuperAgent(API_KEY)
+result = agent.run("BTC/USDT")
