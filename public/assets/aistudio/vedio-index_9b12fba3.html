@@ -1,0 +1,1023 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1115" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Genie — شات ومولّد وسائط</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #171a21;
+      --panel-2: #1e222b;
+      --accent: #FFE600;
+      --accent-2: #7c5cff;
+      --text: #f4f4f5;
+      --muted: #9aa0ab;
+      --user-bubble: #2a2f3a;
+      --bot-bubble: #202a3f;
+      --danger: #ff5c5c;
+      --ok: #35d07f;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: "Segoe UI", "Noto Sans Arabic", Tahoma, system-ui, sans-serif;
+      overscroll-behavior: none;
+    }
+    body { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+
+    header {
+      display: flex; align-items: center; gap: 10px;
+      padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
+      background: var(--panel);
+      border-bottom: 1px solid #262b36;
+    }
+    .logo {
+      width: 36px; height: 36px; border-radius: 10px; flex: 0 0 auto;
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
+      display: grid; place-items: center; font-weight: 800; color: #161616; font-size: 18px;
+    }
+    header .title { font-weight: 700; font-size: 18px; line-height: 1.1; }
+    header .sub { font-size: 12px; color: var(--muted); }
+    header .spacer { flex: 1; }
+    .icon-btn {
+      background: var(--panel-2); border: 1px solid #2d3340; color: var(--text);
+      width: 40px; height: 40px; border-radius: 10px; font-size: 18px; cursor: pointer;
+      display: grid; place-items: center;
+    }
+    .icon-btn:active { transform: scale(0.95); }
+    .icon-btn.active { border-color: var(--accent); color: var(--accent); }
+
+    #status {
+      font-size: 12px; padding: 6px 16px; text-align: center;
+      background: #221a1a; color: var(--danger); display: none;
+    }
+    #status.ok { background: #16271f; color: var(--ok); display: block; }
+    #status.warn { background: #2a2410; color: var(--accent); display: block; }
+
+    #messages {
+      flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .msg {
+      max-width: 88%; padding: 10px 14px; border-radius: 16px; line-height: 1.6;
+      word-wrap: break-word; font-size: 15px; position: relative;
+    }
+    .msg-text { white-space: pre-wrap; }
+    .msg.user { align-self: flex-start; background: var(--user-bubble); border-bottom-right-radius: 4px; }
+    .msg.bot  { align-self: flex-end;  background: var(--bot-bubble);  border-bottom-left-radius: 4px; }
+    .msg.bot.typing { color: var(--muted); font-style: italic; }
+    .msg img, .msg video {
+      max-width: 100%; border-radius: 12px; display: block; margin-top: 8px; background: #000;
+    }
+    .msg audio { width: 100%; margin-top: 8px; }
+    .speak-btn, .dl-btn {
+      display: inline-block; margin-top: 6px; margin-left: 4px; padding: 4px 8px;
+      background: rgba(255,255,255,0.08); border: 1px solid #3a4250;
+      color: var(--text); border-radius: 8px; font-size: 12px; cursor: pointer;
+      font-family: inherit; text-decoration: none;
+    }
+    .speak-btn:active, .dl-btn:active { transform: scale(0.95); }
+    .welcome { text-align: center; color: var(--muted); font-size: 14px; margin: auto 0; padding: 20px; }
+    .welcome b { color: var(--text); }
+
+    #modes {
+      display: flex; gap: 6px; overflow-x: auto; padding: 8px 12px;
+      background: var(--panel); border-top: 1px solid #262b36;
+      scrollbar-width: none;
+    }
+    #modes::-webkit-scrollbar { display: none; }
+    .chip {
+      flex: 0 0 auto; padding: 7px 12px; border-radius: 999px;
+      border: 1px solid #2d3340; background: var(--panel-2);
+      color: var(--muted); font-size: 12px; cursor: pointer;
+      font-family: inherit; white-space: nowrap;
+    }
+    .chip.active { background: var(--accent); color: #161616; border-color: var(--accent); font-weight: 700; }
+
+    footer {
+      padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--panel);
+      border-top: 1px solid #262b36; display: flex; gap: 8px; align-items: flex-end;
+    }
+    #input {
+      flex: 1; resize: none; max-height: 120px; min-height: 44px;
+      padding: 11px 14px; border-radius: 14px; border: 1px solid #2d3340;
+      background: var(--panel-2); color: var(--text); font-size: 15px; font-family: inherit; line-height: 1.4;
+    }
+    #input:focus { outline: none; border-color: var(--accent-2); }
+    #send, #micBtn {
+      width: 44px; height: 44px; flex: 0 0 auto; border: none; border-radius: 14px; cursor: pointer;
+      font-size: 20px; font-weight: 700;
+    }
+    #send { background: var(--accent); color: #161616; }
+    #micBtn { background: var(--panel-2); color: var(--text); border: 1px solid #2d3340; }
+    #micBtn.recording { background: #3b1f1f; border-color: var(--danger); color: var(--danger); }
+    #send:disabled { opacity: 0.5; }
+    #send:active, #micBtn:active { transform: scale(0.95); }
+
+    .overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none;
+      align-items: center; justify-content: center; padding: 20px; z-index: 10;
+    }
+    .overlay.show { display: flex; }
+    .modal {
+      background: var(--panel); border: 1px solid #2d3340; border-radius: 18px;
+      padding: 20px; width: 100%; max-width: 420px;
+      max-height: 90dvh; overflow-y: auto;
+    }
+    .modal h2 { margin: 0 0 4px; font-size: 18px; }
+    .modal p { margin: 0 0 14px; font-size: 13px; color: var(--muted); line-height: 1.6; }
+    .modal label { font-size: 13px; color: var(--muted); display: block; margin-bottom: 6px; }
+    .modal input, .modal select {
+      width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid #2d3340;
+      background: var(--panel-2); color: var(--text); font-size: 14px; font-family: inherit; margin-bottom: 14px;
+    }
+    .modal input:focus, .modal select:focus { outline: none; border-color: var(--accent-2); }
+    .modal a { color: var(--accent); }
+    .row { display: flex; gap: 8px; }
+    .btn {
+      flex: 1; padding: 12px; border-radius: 12px; border: none; cursor: pointer;
+      font-size: 15px; font-weight: 700; font-family: inherit;
+    }
+    .btn.primary { background: var(--accent); color: #161616; }
+    .btn.ghost { background: var(--panel-2); color: var(--text); border: 1px solid #2d3340; }
+    .btn.small { padding: 10px; font-size: 13px; margin-bottom: 14px; }
+    #modalHint { font-size: 12px; color: var(--muted); margin: -8px 0 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo">G</div>
+    <div>
+      <div class="title">Genie</div>
+      <div class="sub">شات · صور · صوت · فيديو</div>
+    </div>
+    <div class="spacer"></div>
+    <button class="icon-btn" id="speakToggleBtn" title="النطق التلقائي">🔇</button>
+    <button class="icon-btn" id="clearBtn" title="مسح المحادثة">🗑</button>
+    <button class="icon-btn" id="settingsBtn" title="الإعدادات">⚙️</button>
+  </header>
+
+  <div id="status"></div>
+
+  <div id="messages">
+    <div class="welcome" id="welcome">
+      أهلاً بيك في <b>Genie</b> 👋<br/>
+      اضبط ⚙️ بمفتاح Gemini، واختار وضع من تحت:<br/>
+      شات · نص→صورة · صوت→صورة · صوت→نص · نص→فيديو · صوت→فيديو · حوار صوتي
+    </div>
+  </div>
+
+  <div id="modes">
+    <button class="chip active" data-mode="chat">💬 شات</button>
+    <button class="chip" data-mode="t2i">🎨 نص → صورة</button>
+    <button class="chip" data-mode="s2i">🎙️🎨 صوت → صورة</button>
+    <button class="chip" data-mode="stt">🎙️📝 صوت → نص</button>
+    <button class="chip" data-mode="t2v">🎬 نص → فيديو</button>
+    <button class="chip" data-mode="s2v">🎙️🎬 صوت → فيديو</button>
+    <button class="chip" data-mode="dialog">🎭 حوار صوتي</button>
+  </div>
+
+  <footer>
+    <button id="micBtn" title="محادثة صوتية">🎤</button>
+    <textarea id="input" placeholder="اكتب رسالتك هنا..." rows="1"></textarea>
+    <button id="send" title="إرسال">➤</button>
+  </footer>
+
+  <div class="overlay" id="overlay">
+    <div class="modal">
+      <h2>الإعدادات</h2>
+      <p>
+        محتاج مفتاح Gemini مجاني من:<br/>
+        <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">aistudio.google.com/app/apikey</a>
+        <br/>المفتاح محفوظ على جهازك فقط.
+      </p>
+
+      <label for="apiKey">مفتاح Gemini API</label>
+      <input id="apiKey" type="password" placeholder="AIza..." autocomplete="off" />
+
+      <label for="model">موديل الشات</label>
+      <select id="model">
+        <option value="gemini-3.7-flash">Gemini 3.7 Flash</option>
+        <option value="gemini-3.6-flash">Gemini 3.6 Flash</option>
+        <option value="gemini-3.5-pro">Gemini 3.5 Pro</option>
+        <option value="gemini-3.5-flash">Gemini 3.5 Flash</option>
+        <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite</option>
+        <option value="gemini-3.1-pro">Gemini 3.1 Pro</option>
+        <option value="gemini-3-pro">Gemini 3 Pro</option>
+        <option value="gemini-3-flash">Gemini 3 Flash</option>
+      </select>
+
+      <button type="button" class="btn ghost small" id="fetchModelsBtn">🔄 جلب الموديلات المتاحة من حسابي</button>
+      <div id="modalHint"></div>
+
+      <label for="customModel">اسم موديل مخصص (اختياري)</label>
+      <input id="customModel" type="text" placeholder="مثال: gemini-3.7-flash" autocomplete="off" />
+
+      <label for="veoProxy">Veo Endpoint / Proxy (اختياري)</label>
+      <input id="veoProxy" type="text" placeholder="https://..." autocomplete="off" />
+
+      <hr style="border-color:#2d3340;margin:16px 0;" />
+
+      <label for="ttsModel">موديل Gemini TTS</label>
+      <input id="ttsModel" type="text" placeholder="gemini-3.8-flash-tts" autocomplete="off" />
+
+      <label for="ttsVoice">صوت TTS</label>
+      <select id="ttsVoice"></select>
+
+      <label for="ttsVoice2">الصوت الثاني (للحوار)</label>
+      <select id="ttsVoice2"></select>
+
+      <label for="ttsStyle">ستايل النطق (اختياري)</label>
+      <input id="ttsStyle" type="text" placeholder="cheerful and friendly" autocomplete="off" />
+
+      <div class="row">
+        <button class="btn ghost" id="cancelBtn">إلغاء</button>
+        <button class="btn primary" id="saveBtn">حفظ</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const LS_KEY = "genie_api_key";
+    const LS_MODEL = "genie_model";
+    const LS_CUSTOM_MODEL = "genie_custom_model";
+    const LS_VEO_PROXY = "genie_veo_proxy";
+    const LS_HISTORY = "genie_history";
+    const LS_AUTO_SPEAK = "genie_auto_speak";
+    const LS_TTS_MODEL = "genie_tts_model";
+    const LS_TTS_VOICE = "genie_tts_voice";
+    const LS_TTS_VOICE2 = "genie_tts_voice2";
+    const LS_TTS_STYLE = "genie_tts_style";
+
+    const DEFAULT_MODEL = "gemini-3.7-flash";
+    const DEFAULT_TTS_MODEL = "gemini-3.8-flash-tts";
+    const TTS_VOICES = ["Kore", "Puck", "Charon", "Fenrir", "Aoede", "Leda", "Orus", "Zephyr"];
+
+    const $ = (id) => document.getElementById(id);
+    const messagesEl = $("messages");
+    const inputEl = $("input");
+    const sendBtn = $("send");
+    const micBtn = $("micBtn");
+    const statusEl = $("status");
+    const overlay = $("overlay");
+    const speakToggleBtn = $("speakToggleBtn");
+
+    let history = [];
+    let mode = "chat";
+    let autoSpeak = localStorage.getItem(LS_AUTO_SPEAK) === "1";
+    let arabicVoice = null;
+
+    let currentAudio = null;
+    let currentAudioUrl = null;
+    let currentAudioTemp = false;
+
+    // ---------- Helpers ----------
+    function setStatus(msg, type) {
+      statusEl.textContent = msg;
+      statusEl.className = type || "";
+      if (!msg) statusEl.style.display = "none";
+    }
+
+    const getKey = () => localStorage.getItem(LS_KEY) || "";
+    const getVeoProxy = () => (localStorage.getItem(LS_VEO_PROXY) || "").trim();
+
+    function formatLabel(id) {
+      return id.replace(/^models\//, "").split("-")
+        .map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(" ");
+    }
+
+    function getModel() {
+      const custom = (localStorage.getItem(LS_CUSTOM_MODEL) || "").trim();
+      if (custom) return custom;
+      let saved = localStorage.getItem(LS_MODEL) || DEFAULT_MODEL;
+      if (saved.startsWith("gemini-2.") || !saved.includes("-")) {
+        saved = DEFAULT_MODEL;
+        localStorage.setItem(LS_MODEL, saved);
+      }
+      return saved;
+    }
+
+    function getTtsModel() {
+      return (localStorage.getItem(LS_TTS_MODEL) || DEFAULT_TTS_MODEL).trim() || DEFAULT_TTS_MODEL;
+    }
+    function getTtsVoice() {
+      return localStorage.getItem(LS_TTS_VOICE) || "Kore";
+    }
+    function getTtsVoice2() {
+      return localStorage.getItem(LS_TTS_VOICE2) || "Puck";
+    }
+    function getTtsStyle() {
+      return (localStorage.getItem(LS_TTS_STYLE) || "").trim();
+    }
+
+    function fillVoiceSelect(select, selected) {
+      select.innerHTML = "";
+      TTS_VOICES.forEach(v => {
+        const opt = document.createElement("option");
+        opt.value = v;
+        opt.textContent = v;
+        select.appendChild(opt);
+      });
+      select.value = TTS_VOICES.includes(selected) ? selected : TTS_VOICES[0];
+    }
+
+    // ---------- Audio / TTS ----------
+    function stopAudio() {
+      if (currentAudio) {
+        try { currentAudio.pause(); currentAudio.currentTime = 0; } catch (e) {}
+        currentAudio = null;
+      }
+      if (currentAudioTemp && currentAudioUrl) {
+        try { URL.revokeObjectURL(currentAudioUrl); } catch (e) {}
+      }
+      currentAudioUrl = null;
+      currentAudioTemp = false;
+    }
+
+    function loadVoices() {
+      if (!("speechSynthesis" in window)) return;
+      const voices = speechSynthesis.getVoices();
+      if (!voices.length) return;
+      const arEG = voices.find(v => v.lang && v.lang.toLowerCase().startsWith("ar-eg"));
+      const arSA = voices.find(v => v.lang && v.lang.toLowerCase().startsWith("ar-sa"));
+      const anyAr = voices.find(v => v.lang && v.lang.toLowerCase().startsWith("ar"));
+      arabicVoice = arEG || arSA || anyAr || null;
+    }
+    if ("speechSynthesis" in window) {
+      loadVoices();
+      speechSynthesis.onvoiceschanged = loadVoices;
+    }
+
+    function stopSpeaking() {
+      stopAudio();
+      if ("speechSynthesis" in window) speechSynthesis.cancel();
+    }
+
+    function base64ToBytes(b64) {
+      const normalized = b64.replace(/-/g, "+").replace(/_/g, "/");
+      const bin = atob(normalized);
+      const len = bin.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes;
+    }
+
+    function isWav(bytes) {
+      return bytes.length > 12 &&
+        bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+        bytes[8] === 0x57 && bytes[9] === 0x41 && bytes[10] === 0x56 && bytes[11] === 0x45;
+    }
+
+    function pcmToWav(pcmBytes, sampleRate = 24000, numChannels = 1, bitsPerSample = 16) {
+      const dataSize = pcmBytes.length;
+      const buffer = new ArrayBuffer(44 + dataSize);
+      const view = new DataView(buffer);
+      const writeStr = (offset, str) => {
+        for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+      };
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + dataSize, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, numChannels, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * numChannels * bitsPerSample / 8, true);
+      view.setUint16(32, numChannels * bitsPerSample / 8, true);
+      view.setUint16(34, bitsPerSample, true);
+      writeStr(36, "data");
+      view.setUint32(40, dataSize, true);
+      new Uint8Array(buffer, 44).set(pcmBytes);
+      return new Uint8Array(buffer);
+    }
+
+    async function postGeminiTTS(body) {
+      const key = getKey();
+      if (!key) throw new Error("مفيش مفتاح Gemini");
+      const model = getTtsModel();
+      let lastErr = null;
+
+      for (const ver of ["v1beta", "v1alpha"]) {
+        const url = `https://generativelanguage.googleapis.com/${ver}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
+
+        if (res.ok) return res.json();
+
+        const errText = await res.text();
+        let msg = "TTS (" + res.status + ")";
+        if (res.status === 400) msg = "طلب TTS غير صحيح أو speechMetadata غير مدعوم";
+        if (res.status === 403) msg = "المفتاح مرفوض أو TTS غير مفعّل";
+        if (res.status === 404) msg = "موديل TTS غير موجود: " + model;
+        if (res.status === 429) msg = "تجاوزت الحد المجاني مؤقتاً";
+
+        const err = new Error(msg + " — " + errText.slice(0, 180));
+        err.status = res.status;
+        lastErr = err;
+
+        if (res.status === 404) continue;
+        throw err;
+      }
+      throw lastErr || new Error("فشل TTS");
+    }
+
+    async function extractTTSBytes(data) {
+      const candidate = data?.candidates?.[0];
+      if (!candidate) {
+        const block = data?.promptFeedback?.blockReason;
+        throw new Error("لم يرجع صوت" + (block ? " (blocked: " + block + ")" : ""));
+      }
+      const parts = candidate?.content?.parts || [];
+      const part = parts.find(p => p.inlineData || p.inline_data);
+      const inline = part?.inlineData || part?.inline_data;
+      const b64 = inline?.data;
+      if (!b64) throw new Error("رد TTS مفيهوش inlineData");
+
+      const mime = inline?.mimeType || inline?.mime_type || "audio/wav";
+      let bytes = base64ToBytes(b64);
+      if (!isWav(bytes)) {
+        const rateMatch = /rate=(\d+)/i.exec(mime);
+        const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
+        bytes = pcmToWav(bytes, sampleRate, 1, 16);
+      }
+      return bytes;
+    }
+
+    async function geminiTTSBytes(text, opts = {}) {
+      const voice = opts.voice || getTtsVoice();
+      const style = (opts.style !== undefined ? opts.style : getTtsStyle()).trim();
+
+      const body = {
+        contents: [{
+          role: "user",
+          parts: [{ text }]
+        }],
+        generationConfig: {
+          responseModalities: ["AUDIO"],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName: voice }
+            }
+          }
+        }
+      };
+
+      let usedStyle = false;
+      if (style) {
+        body.contents[0].parts[0].speechMetadata = { style };
+        usedStyle = true;
+      }
+
+      try {
+        const data = await postGeminiTTS(body);
+        return await extractTTSBytes(data);
+      } catch (err) {
+        if (usedStyle && err.status === 400) {
+          delete body.contents[0].parts[0].speechMetadata;
+          const data = await postGeminiTTS(body);
+          return await extractTTSBytes(data);
+        }
+        throw err;
+      }
+    }
+
+    async function geminiTTSMultiSpeakerBytes(specs, opts = {}) {
+      const speakers = [...new Set(specs.map(s => s.speaker))];
+      if (speakers.length !== 2) throw new Error("لازم متحدثين اتنين بالظبط");
+
+      const voiceA = opts.voiceA || getTtsVoice();
+      const voiceB = opts.voiceB || getTtsVoice2();
+      const [speakerA, speakerB] = speakers;
+
+      const parts = specs.map(s => {
+        const meta = { speaker: s.speaker };
+        if (s.style) meta.style = s.style;
+        return { text: s.text, speechMetadata: meta };
+      });
+
+      const body = {
+        contents: [{ role: "user", parts }],
+        generationConfig: {
+          responseModalities: ["AUDIO"],
+          speechConfig: {
+            multiSpeakerVoiceConfig: {
+              s<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1115" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Genie — شات ومولّد وسائط</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #171a21;
+      --panel-2: #1e222b;
+      --accent: #FFE600;
+      --accent-2: #7c5cff;
+      --text: #f4f4f5;
+      --muted: #9aa0ab;
+      --user-bubble: #2a2f3a;
+      --bot-bubble: #202a3f;
+      --danger: #ff5c5c;
+      --ok: #35d07f;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: "Segoe UI", "Noto Sans Arabic", Tahoma, system-ui, sans-serif;
+      overscroll-behavior: none;
+    }
+    body { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+
+    header {
+      display: flex; align-items: center; gap: 10px;
+      padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
+      background: var(--panel);
+      border-bottom: 1px solid #262b36;
+    }
+    .logo {
+      width: 36px; height: 36px; border-radius: 10px; flex: 0 0 auto;
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
+      display: grid; place-items: center; font-weight: 800; color: #161616; font-size: 18px;
+    }
+    header .title { font-weight: 700; font-size: 18px; line-height: 1.1; }
+    header .sub { font-size: 12px; color: var(--muted); }
+    header .spacer { flex: 1; }
+    .icon-btn {
+      background: var(--panel-2); border: 1px solid #2d3340; color: var(--text);
+      width: 40px; height: 40px; border-radius: 10px; font-size: 18px; cursor: pointer;
+      display: grid; place-items: center;
+    }
+    .icon-btn:active { transform: scale(0.95); }
+    .icon-btn.active { border-color: var(--accent); color: var(--accent); }
+
+    #status {
+      font-size: 12px; padding: 6px 16px; text-align: center;
+      background: #221a1a; color: var(--danger); display: none;
+    }
+    #status.ok { background: #16271f; color: var(--ok); display: block; }
+    #status.warn { background: #2a2410; color: var(--accent); display: block; }
+
+    #messages {
+      flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .msg {
+      max-width: 88%; padding: 10px 14px; border-radius: 16px; line-height: 1.6;
+      word-wrap: break-word; font-size: 15px; position: relative;
+    }
+    .msg-text { white-space: pre-wrap; }
+    .msg.user { align-self: flex-start; background: var(--user-bubble); border-bottom-right-radius: 4px; }
+    .msg.bot  { align-self: flex-end;  background: var(--bot-bubble);  border-bottom-left-radius: 4px; }
+    .msg.bot.typing { color: var(--muted); font-style: italic; }
+    .msg img, .msg video {
+      max-width: 100%; border-radius: 12px; display: block; margin-top: 8px; background: #000;
+    }
+    .msg audio { width: 100%; margin-top: 8px; }
+    .speak-btn, .dl-btn {
+      display: inline-block; margin-top: 6px; margin-left: 4px; padding: 4px 8px;
+      background: rgba(255,255,255,0.08); border: 1px solid #3a4250;
+      color: var(--text); border-radius: 8px; font-size: 12px; cursor: pointer;
+      font-family: inherit; text-decoration: none;
+    }
+    .speak-btn:active, .dl-btn:active { transform: scale(0.95); }
+    .welcome { text-align: center; color: var(--muted); font-size: 14px; margin: auto 0; padding: 20px; }
+    .welcome b { color: var(--text); }
+
+    #modes {
+      display: flex; gap: 6px; overflow-x: auto; padding: 8px 12px;
+      background: var(--panel); border-top: 1px solid #262b36;
+      scrollbar-width: none;
+    }
+    #modes::-webkit-scrollbar { display: none; }
+    .chip {
+      flex: 0 0 auto; padding: 7px 12px; border-radius: 999px;
+      border: 1px solid #2d3340; background: var(--panel-2);
+      color: var(--muted); font-size: 12px; cursor: pointer;
+      font-family: inherit; white-space: nowrap;
+    }
+    .chip.active { background: var(--accent); color: #161616; border-color: var(--accent); font-weight: 700; }
+
+    footer {
+      padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--panel);
+      border-top: 1px solid #262b36; display: flex; gap: 8px; align-items: flex-end;
+    }
+    #input {
+      flex: 1; resize: none; max-height: 120px; min-height: 44px;
+      padding: 11px 14px; border-radius: 14px; border: 1px solid #2d3340;
+      background: var(--panel-2); color: var(--text); font-size: 15px; font-family: inherit; line-height: 1.4;
+    }
+    #input:focus { outline: none; border-color: var(--accent-2); }
+    #send, #micBtn {
+      width: 44px; height: 44px; flex: 0 0 auto; border: none; border-radius: 14px; cursor: pointer;
+      font-size: 20px; font-weight: 700;
+    }
+    #send { background: var(--accent); color: #161616; }
+    #micBtn { background: var(--panel-2); color: var(--text); border: 1px solid #2d3340; }
+    #micBtn.recording { background: #3b1f1f; border-color: var(--danger); color: var(--danger); }
+    #send:disabled { opacity: 0.5; }
+    #send:active, #micBtn:active { transform: scale(0.95); }
+
+    .overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none;
+      align-items: center; justify-content: center; padding: 20px; z-index: 10;
+    }
+    .overlay.show { display: flex; }
+    .modal {
+      background: var(--panel); border: 1px solid #2d3340; border-radius: 18px;
+      padding: 20px; width: 100%; max-width: 420px;
+      max-height: 90dvh; overflow-y: auto;
+    }
+    .modal h2 { margin: 0 0 4px; font-size: 18px; }
+    .modal p { margin: 0 0 14px; font-size: 13px; color: var(--muted); line-height: 1.6; }
+    .modal label { font-size: 13px; color: var(--muted); display: block; margin-bottom: 6px; }
+    .modal input, .modal select {
+      width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid #2d3340;
+      background: var(--panel-2); color: var(--text); font-size: 14px; font-family: inherit; margin-bottom: 14px;
+    }
+    .modal input:focus, .modal select:focus { outline: none; border-color: var(--accent-2); }
+    .modal a { color: var(--accent); }
+    .row { display: flex; gap: 8px; }
+    .btn {
+      flex: 1; padding: 12px; border-radius: 12px; border: none; cursor: pointer;
+      font-size: 15px; font-weight: 700; font-family: inherit;
+    }
+    .btn.primary { background: var(--accent); color: #161616; }
+    .btn.ghost { background: var(--panel-2); color: var(--text); border: 1px solid #2d3340; }
+    .btn.small { padding: 10px; font-size: 13px; margin-bottom: 14px; }
+    #modalHint { font-size: 12px; color: var(--muted); margin: -8px 0 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo">G</div>
+    <div>
+      <div class="title">Genie</div>
+      <div class="sub">شات · صور · صوت · فيديو</div>
+    </div>
+    <div class="spacer"></div>
+    <button class="icon-btn" id="speakToggleBtn" title="النطق التلقائي">🔇</button>
+    <button class="icon-btn" id="clearBtn" title="مسح المحادثة">🗑</button>
+    <button class="icon-btn" id="settingsBtn" title="الإعدادات">⚙️</button>
+  </header>
+
+  <div id="status"></div>
+
+  <div id="messages">
+    <div class="welcome" id="welcome">
+      أهلاً بيك في <b>Genie</b> 👋<br/>
+      اضبط ⚙️ بمفتاح Gemini، واختار وضع من تحت:<br/>
+      شات · نص→صورة · صوت→صورة · صوت→نص · نص→فيديو · صوت→فيديو · حوار صوتي
+    </div>
+  </div>
+
+  <div id="modes">
+    <button class="chip active" data-mode="chat">💬 شات</button>
+    <button class="chip" data-mode="t2i">🎨 نص → صورة</button>
+    <button class="chip" data-mode="s2i">🎙️🎨 صوت → صورة</button>
+    <button class="chip" data-mode="stt">🎙️📝 صوت → نص</button>
+    <button class="chip" data-mode="t2v">🎬 نص → فيديو</button>
+    <button class="chip" data-mode="s2v">🎙️🎬 صوت → فيديو</button>
+    <button class="chip" data-mode="dialog">🎭 حوار صوتي</button>
+  </div>
+
+  <footer>
+    <button id="micBtn" title="محادثة صوتية">🎤</button>
+    <textarea id="input" placeholder="اكتب رسالتك هنا..." rows="1"></textarea>
+    <button id="send" title="إرسال">➤</button>
+  </footer>
+
+  <div class="overlay" id="overlay">
+    <div class="modal">
+      <h2>الإعدادات</h2>
+      <p>
+        محتاج مفتاح Gemini مجاني من:<br/>
+        <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">aistudio.google.com/app/apikey</a>
+        <br/>المفتاح محفوظ على جهازك فقط.
+      </p>
+
+      <label for="apiKey">مفتاح Gemini API</label>
+      <input id="apiKey" type="password" placeholder="AIza..." autocomplete="off" />
+
+      <label for="model">موديل الشات</label>
+      <select id="model">
+        <option value="gemini-3.7-flash">Gemini 3.7 Flash</option>
+        <option value="gemini-3.6-flash">Gemini 3.6 Flash</option>
+        <option value="gemini-3.5-pro">Gemini 3.5 Pro</option>
+        <option value="gemini-3.5-flash">Gemini 3.5 Flash</option>
+        <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite</option>
+        <option value="gemini-3.1-pro">Gemini 3.1 Pro</option>
+        <option value="gemini-3-pro">Gemini 3 Pro</option>
+        <option value="gemini-3-flash">Gemini 3 Flash</option>
+      </select>
+
+      <button type="button" class="btn ghost small" id="fetchModelsBtn">🔄 جلب الموديلات المتاحة من حسابي</button>
+      <div id="modalHint"></div>
+
+      <label for="customModel">اسم موديل مخصص (اختياري)</label>
+      <input id="customModel" type="text" placeholder="مثال: gemini-3.7-flash" autocomplete="off" />
+
+      <label for="veoProxy">Veo Endpoint / Proxy (اختياري)</label>
+      <input id="veoProxy" type="text" placeholder="https://..." autocomplete="off" />
+
+      <hr style="border-color:#2d3340;margin:16px 0;" />
+
+      <label for="ttsModel">موديل Gemini TTS</label>
+      <input id="ttsModel" type="text" placeholder="gemini-3.8-flash-tts" autocomplete="off" />
+
+      <label for="ttsVoice">صوت TTS</label>
+      <select id="ttsVoice"></select>
+
+      <label for="ttsVoice2">الصوت الثاني (للحوار)</label>
+      <select id="ttsVoice2"></select>
+
+      <label for="ttsStyle">ستايل النطق (اختياري)</label>
+      <input id="ttsStyle" type="text" placeholder="cheerful and friendly" autocomplete="off" />
+
+      <div class="row">
+        <button class="btn ghost" id="cancelBtn">إلغاء</button>
+        <button class="btn primary" id="saveBtn">حفظ</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const LS_KEY = "genie_api_key";
+    const LS_MODEL = "genie_model";
+    const LS_CUSTOM_MODEL = "genie_custom_model";
+    const LS_VEO_PROXY = "genie_veo_proxy";
+    const LS_HISTORY = "genie_history";
+    const LS_AUTO_SPEAK = "genie_auto_speak";
+    const LS_TTS_MODEL = "genie_tts_model";
+    const LS_TTS_VOICE = "genie_tts_voice";
+    const LS_TTS_VOICE2 = "genie_tts_voice2";
+    const LS_TTS_STYLE = "genie_tts_style";
+
+    const DEFAULT_MODEL = "gemini-3.7-flash";
+    const DEFAULT_TTS_MODEL = "gemini-3.8-flash-tts";
+    const TTS_VOICES = ["Kore", "Puck", "Charon", "Fenrir", "Aoede", "Leda", "Orus", "Zephyr"];
+
+    const $ = (id) => document.getElementById(id);
+    const messagesEl = $("messages");
+    const inputEl = $("input");
+    const sendBtn = $("send");
+    const micBtn = $("micBtn");
+    const statusEl = $("status");
+    const overlay = $("overlay");
+    const speakToggleBtn = $("speakToggleBtn");
+
+    let history = [];
+    let mode = "chat";
+    let autoSpeak = localStorage.getItem(LS_AUTO_SPEAK) === "1";
+    let arabicVoice = null;
+
+    let currentAudio = null;
+    let currentAudioUrl = null;
+    let currentAudioTemp = false;
+
+    // ---------- Helpers ----------
+    function setStatus(msg, type) {
+      statusEl.textContent = msg;
+      statusEl.className = type || "";
+      if (!msg) statusEl.style.display = "none";
+    }
+
+    const getKey = () => localStorage.getItem(LS_KEY) || "";
+    const getVeoProxy = () => (localStorage.getItem(LS_VEO_PROXY) || "").trim();
+
+    function formatLabel(id) {
+      return id.replace(/^models\//, "").split("-")
+        .map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(" ");
+    }
+
+    function getModel() {
+      const custom = (localStorage.getItem(LS_CUSTOM_MODEL) || "").trim();
+      if (custom) return custom;
+      let saved = localStorage.getItem(LS_MODEL) || DEFAULT_MODEL;
+      if (saved.startsWith("gemini-2.") || !saved.includes("-")) {
+        saved = DEFAULT_MODEL;
+        localStorage.setItem(LS_MODEL, saved);
+      }
+      return saved;
+    }
+
+    function getTtsModel() {
+      return (localStorage.getItem(LS_TTS_MODEL) || DEFAULT_TTS_MODEL).trim() || DEFAULT_TTS_MODEL;
+    }
+    function getTtsVoice() {
+      return localStorage.getItem(LS_TTS_VOICE) || "Kore";
+    }
+    function getTtsVoice2() {
+      return localStorage.getItem(LS_TTS_VOICE2) || "Puck";
+    }
+    function getTtsStyle() {
+      return (localStorage.getItem(LS_TTS_STYLE) || "").trim();
+    }
+
+    function fillVoiceSelect(select, selected) {
+      select.innerHTML = "";
+      TTS_VOICES.forEach(v => {
+        const opt = document.createElement("option");
+        opt.value = v;
+        opt.textContent = v;
+        select.appendChild(opt);
+      });
+      select.value = TTS_VOICES.includes(selected) ? selected : TTS_VOICES[0];
+    }
+
+    // ---------- Audio / TTS ----------
+    function stopAudio() {
+      if (currentAudio) {
+        try { currentAudio.pause(); currentAudio.currentTime = 0; } catch (e) {}
+        currentAudio = null;
+      }
+      if (currentAudioTemp && currentAudioUrl) {
+        try { URL.revokeObjectURL(currentAudioUrl); } catch (e) {}
+      }
+      currentAudioUrl = null;
+      currentAudioTemp = false;
+    }
+
+    function loadVoices() {
+      if (!("speechSynthesis" in window)) return;
+      const voices = speechSynthesis.getVoices();
+      if (!voices.length) return;
+      const arEG = voices.find(v => v.lang && v.lang.toLowerCase().startsWith("ar-eg"));
+      const arSA = voices.find(v => v.lang && v.lang.toLowerCase().startsWith("ar-sa"));
+      const anyAr = voices.find(v => v.lang && v.lang.toLowerCase().startsWith("ar"));
+      arabicVoice = arEG || arSA || anyAr || null;
+    }
+    if ("speechSynthesis" in window) {
+      loadVoices();
+      speechSynthesis.onvoiceschanged = loadVoices;
+    }
+
+    function stopSpeaking() {
+      stopAudio();
+      if ("speechSynthesis" in window) speechSynthesis.cancel();
+    }
+
+    function base64ToBytes(b64) {
+      const normalized = b64.replace(/-/g, "+").replace(/_/g, "/");
+      const bin = atob(normalized);
+      const len = bin.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes;
+    }
+
+    function isWav(bytes) {
+      return bytes.length > 12 &&
+        bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+        bytes[8] === 0x57 && bytes[9] === 0x41 && bytes[10] === 0x56 && bytes[11] === 0x45;
+    }
+
+    function pcmToWav(pcmBytes, sampleRate = 24000, numChannels = 1, bitsPerSample = 16) {
+      const dataSize = pcmBytes.length;
+      const buffer = new ArrayBuffer(44 + dataSize);
+      const view = new DataView(buffer);
+      const writeStr = (offset, str) => {
+        for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+      };
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + dataSize, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, numChannels, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * numChannels * bitsPerSample / 8, true);
+      view.setUint16(32, numChannels * bitsPerSample / 8, true);
+      view.setUint16(34, bitsPerSample, true);
+      writeStr(36, "data");
+      view.setUint32(40, dataSize, true);
+      new Uint8Array(buffer, 44).set(pcmBytes);
+      return new Uint8Array(buffer);
+    }
+
+    async function postGeminiTTS(body) {
+      const key = getKey();
+      if (!key) throw new Error("مفيش مفتاح Gemini");
+      const model = getTtsModel();
+      let lastErr = null;
+
+      for (const ver of ["v1beta", "v1alpha"]) {
+        const url = `https://generativelanguage.googleapis.com/${ver}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
+
+        if (res.ok) return res.json();
+
+        const errText = await res.text();
+        let msg = "TTS (" + res.status + ")";
+        if (res.status === 400) msg = "طلب TTS غير صحيح أو speechMetadata غير مدعوم";
+        if (res.status === 403) msg = "المفتاح مرفوض أو TTS غير مفعّل";
+        if (res.status === 404) msg = "موديل TTS غير موجود: " + model;
+        if (res.status === 429) msg = "تجاوزت الحد المجاني مؤقتاً";
+
+        const err = new Error(msg + " — " + errText.slice(0, 180));
+        err.status = res.status;
+        lastErr = err;
+
+        if (res.status === 404) continue;
+        throw err;
+      }
+      throw lastErr || new Error("فشل TTS");
+    }
+
+    async function extractTTSBytes(data) {
+      const candidate = data?.candidates?.[0];
+      if (!candidate) {
+        const block = data?.promptFeedback?.blockReason;
+        throw new Error("لم يرجع صوت" + (block ? " (blocked: " + block + ")" : ""));
+      }
+      const parts = candidate?.content?.parts || [];
+      const part = parts.find(p => p.inlineData || p.inline_data);
+      const inline = part?.inlineData || part?.inline_data;
+      const b64 = inline?.data;
+      if (!b64) throw new Error("رد TTS مفيهوش inlineData");
+
+      const mime = inline?.mimeType || inline?.mime_type || "audio/wav";
+      let bytes = base64ToBytes(b64);
+      if (!isWav(bytes)) {
+        const rateMatch = /rate=(\d+)/i.exec(mime);
+        const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
+        bytes = pcmToWav(bytes, sampleRate, 1, 16);
+      }
+      return bytes;
+    }
+
+    async function geminiTTSBytes(text, opts = {}) {
+      const voice = opts.voice || getTtsVoice();
+      const style = (opts.style !== undefined ? opts.style : getTtsStyle()).trim();
+
+      const body = {
+        contents: [{
+          role: "user",
+          parts: [{ text }]
+        }],
+        generationConfig: {
+          responseModalities: ["AUDIO"],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName: voice }
+            }
+          }
+        }
+      };
+
+      let usedStyle = false;
+      if (style) {
+        body.contents[0].parts[0].speechMetadata = { style };
+        usedStyle = true;
+      }
+
+      try {
+        const data = await postGeminiTTS(body);
+        return await extractTTSBytes(data);
+      } catch (err) {
+        if (usedStyle && err.status === 400) {
+          delete body.contents[0].parts[0].speechMetadata;
+          const data = await postGeminiTTS(body);
+          return await extractTTSBytes(data);
+        }
+        throw err;
+      }
+    }
+
+    async function geminiTTSMultiSpeakerBytes(specs, opts = {}) {
+      const speakers = [...new Set(specs.map(s => s.speaker))];
+      if (speakers.length !== 2) throw new Error("لازم متحدثين اتنين بالظبط");
+
+      const voiceA = opts.voiceA || getTtsVoice();
+      const voiceB = opts.voiceB || getTtsVoice2();
+      const [speakerA, speakerB] = speakers;
+
+      const parts = specs.map(s => {
+        const meta = { speaker: s.speaker };
+        if (s.style) meta.style = s.style;
+        return { text: s.text, speechMetadata: meta };
+      });
+
+      const body = {
+        contents: [{ role: "user", parts }],
+        generationConfig: {
+          responseModalities: ["AUDIO"],
+          speechConfig: {
+            multiSpeakerVoiceConfig: {
+              s
